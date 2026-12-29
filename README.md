@@ -81,19 +81,55 @@ Wer das nicht will, lässt `72-cleantv-lean` weg oder editiert die `UNITS`/`BINS
 - SSH-Server im Homebrew Channel aktiviert, Root-Login per Key.
 - Auf dem PC: `ssh`/`scp` (macOS/Linux; Windows per OpenSSH).
 
-## Installation
+## Usage
+
+### 1. Klonen
+
+```sh
+git clone https://github.com/zomk3/lg-webos-lean-hooks.git
+cd lg-webos-lean-hooks
+```
+
+### 2. Installieren
 
 ```sh
 ./install.sh <ssh-host>
 ```
 
 `<ssh-host>` ist alles, was `ssh` akzeptiert — ein `~/.ssh/config`-Alias (z. B. `tv`)
-oder `root@192.168.x.y`. Das Script kopiert die Hooks nach
+oder `root@192.168.x.y`. Das Script kopiert die vier Hooks nach
 `/var/lib/webosbrew/init.d/`, macht sie ausführbar und startet sie sofort (ohne Neustart).
 Beim nächsten Boot laufen sie automatisch über `run-parts`.
 
 > **Dateinamen ohne `.sh`:** `run-parts` überspringt Namen mit Punkt. Die Hooks heißen
 > deshalb `70-no-preload` usw. — nicht umbenennen.
+
+### 3. Prüfen
+
+```sh
+ssh <ssh-host> 'systemctl is-active preload-manager; pgrep -xc sdx; free -m | head -2'
+```
+
+Erwartet: `preload-manager` → `inactive`, `sdx` → `0`, und mehr freier/verfügbarer RAM.
+
+### Einzelne Hooks
+
+Nicht alle wollen? Nur die gewünschten kopieren — jeder Hook ist eigenständig:
+
+```sh
+scp hooks/70-no-preload hooks/71-no-telemetry <ssh-host>:/var/lib/webosbrew/init.d/
+ssh <ssh-host> 'chmod 755 /var/lib/webosbrew/init.d/7*; for h in 70-no-preload 71-no-telemetry; do sh /var/lib/webosbrew/init.d/$h; done'
+```
+
+### Steuerbefehle (auf dem TV)
+
+```sh
+# Auto-Close-Daemon anhalten (bis zum nächsten Boot)
+sh /var/lib/webosbrew/init.d/73-autoclose stop
+
+# einen Hook dauerhaft entfernen
+rm /var/lib/webosbrew/init.d/72-cleantv-lean   # + Neustart löst dessen Bind-Mounts
+```
 
 ## Deinstallation
 
