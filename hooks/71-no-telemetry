@@ -1,0 +1,12 @@
+#!/bin/sh
+# Privacy: block LG telemetry/suggestion units. /run drop-in condition (outranks /etc unit),
+# then stop/kill. ACR/ad endpoints are DNS-blocked by nospy. Reversible: delete file + reboot.
+UNITS="remotelogger service-logger contentminer nudge"
+for u in $UNITS; do
+  mkdir -p /run/systemd/system/$u.service.d
+  printf "[Unit]\nConditionPathExists=/nonexistent-slim-block\n" > /run/systemd/system/$u.service.d/10-slim.conf
+done
+systemctl daemon-reload 2>/dev/null
+for u in $UNITS; do systemctl stop $u 2>/dev/null; done
+# nudge ignores SIGTERM (hangs deactivating) -> SIGKILL leftovers
+for u in $UNITS; do p=$(systemctl show $u -p MainPID 2>/dev/null | sed s/MainPID=//); [ "$p" != "0" ] && [ -n "$p" ] && kill -9 $p 2>/dev/null; done

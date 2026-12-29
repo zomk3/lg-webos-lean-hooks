@@ -1,0 +1,22 @@
+#!/bin/sh
+# Privacy+RAM: disable extra LG features each boot. Reversible: delete this file + reboot.
+# systemd units -> /run drop-in failing condition (outranks /etc unit). dynamic luna daemons
+# (started by ls-hubd) -> sleep-stub bind mount over the binary, then kill, so respawn = sleep.
+CT=/var/lib/webosbrew/cleantv-stub; STUB=$CT/sleep
+UNITS="wowplay voiceconductor voiceinput user-context-manager ftms chromecast-provisioning iot-client"
+BINS="/usr/sbin/sdx /usr/sbin/iconnectivity /usr/sbin/acr2 /usr/sbin/adoverlay-service"
+# 1) sleep stub
+[ -x $STUB ] || { mkdir -p $CT; printf "#!/bin/sh\nexec sleep 2147483647\n" > $STUB; chmod 755 $STUB; }
+# 2) block systemd units
+for u in $UNITS; do
+  mkdir -p /run/systemd/system/$u.service.d
+  printf "[Unit]\nConditionPathExists=/nonexistent-slim-block\n" > /run/systemd/system/$u.service.d/10-slim.conf
+done
+systemctl daemon-reload 2>/dev/null
+for u in $UNITS; do systemctl stop $u 2>/dev/null; done
+# 3) stub + kill dynamic daemons
+for b in $BINS; do
+  [ -f "$b" ] || continue
+  grep -q " $b " /proc/mounts || mount --bind $STUB "$b" 2>/dev/null
+  n=$(basename "$b"); for p in $(pgrep -x "$n" 2>/dev/null); do kill -9 $p 2>/dev/null; done
+done

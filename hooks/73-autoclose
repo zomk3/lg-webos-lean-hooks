@@ -1,0 +1,39 @@
+#!/bin/sh
+# Auto-close apps left in background >5 min. Never: foreground, system/homebrew/nospy, KEEP list.
+# Skips while off/screensaver. Reversible: delete this file + reboot, or: sh 73-autoclose stop
+KEEP="tv.waipu.app.waipu-lg com.github.pbalazaar.homeplus airplay"
+TICK=${TICK:-60}
+AM=luna://com.webos.applicationManager
+LOG=/tmp/autoclose.log; PID=/tmp/autoclose.pid
+luna() { luna-send -n 1 -w 5000 "$1" "$2" </dev/null 2>/dev/null; }
+log() { echo "$(cut -d. -f1 /proc/uptime) $*" >> "$LOG"; }
+front() { luna $AM/getForegroundAppInfo "{}" | sed -n "s/.*\"appId\": *\"\([^\"]*\)\".*/\1/p"; }
+current() { [ "$(cat "$PID" 2>/dev/null)" = $$ ] && [ -f "$0" ] || exit 0; }
+stop_loop() { p=$(cat "$PID" 2>/dev/null); [ -n "$p" ] && grep -qs autoclose "/proc/$p/cmdline" && kill "$p"; rm -f "$PID"; }
+background=""
+close_bg() {
+  luna luna://com.webos.service.tvpower/power/getPowerState "{}" | grep -q "\"state\": *\"Active\"" || return
+  f=$(front); case "$f" in ""|com.webos.app.screensaver) return ;; esac
+  now=$(luna $AM/running "{}" | grep -o "\"id\": *\"[^\"]*\"" | cut -d\" -f4 \
+    | grep -v -e "^com\.webos\." -e "^com\.lge\." -e "^com\.palm\." -e "^org\.webosbrew\." -e "^com\.github\.pbalazaar\." -e "^ooo\.lew\.")
+  next=""
+  for a in $now; do
+    [ "$a" = "$f" ] && continue
+    case " $KEEP " in *" $a "*) continue ;; esac
+    case " $background " in
+      *" $a "*) luna $AM/closeByAppId "{\"id\":\"$a\"}" >/dev/null; log "closed $a" ;;
+      *) next="$next $a" ;;
+    esac
+  done
+  background=$next
+}
+forget_front() { f=$(front); rest=""; for a in $background; do [ "$a" = "$f" ] || rest="$rest $a"; done; background=$rest; }
+case "$1" in
+  run)
+    echo $$ > "$PID"; log started
+    while [ "$(cut -d. -f1 /proc/uptime)" -lt 90 ]; do sleep 5; current; done
+    n=0
+    while :; do current; if [ $((n % 5)) -eq 0 ]; then close_bg; elif [ -n "$background" ]; then forget_front; fi; n=$((n+1)); sleep "$TICK"; done ;;
+  stop) stop_loop; echo stopped ;;
+  *) stop_loop; sh "$0" run </dev/null >/dev/null 2>&1 & ;;
+esac
