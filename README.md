@@ -147,6 +147,59 @@ Datei aus `/var/lib/webosbrew/init.d/` löschen und neu starten.
 - **Welche Dienste aus:** `UNITS`/`BINS` in `hooks/72-cleantv-lean`.
 - **Intervall:** `TICK` in `hooks/73-autoclose` (Sekunden, Standard 60).
 
+## Troubleshooting
+
+**Hooks laufen beim Boot nicht.**
+`run-parts` überspringt Dateinamen mit Punkt. Die Hooks müssen `70-no-preload` usw.
+heißen — **ohne `.sh`**. Prüfen, was beim Boot laufen würde:
+```sh
+ssh <host> 'run-parts --list /var/lib/webosbrew/init.d 2>/dev/null; ls -l /var/lib/webosbrew/init.d/7*'
+```
+Die vier `7x`-Dateien müssen gelistet und ausführbar (`chmod 755`) sein.
+
+**`sdx`/`iconnectivity` laufen kurz nach dem Boot doch.**
+Boot-Timing: `ls-hubd` startet sie, bevor der Stub-Bind-Mount greift. `72-cleantv-lean`
+tötet sie darum ~90 s lang nach (9× alle 10 s). Prüfe erst **nach** diesem Fenster
+(uptime > 100 s). Hängt es trotzdem: `sh /var/lib/webosbrew/init.d/72-cleantv-lean` erneut.
+
+**Ein Dienst kommt immer wieder.**
+Eine `systemctl mask --runtime` ist wirkungslos — die Unit in `/etc/systemd/system`
+übertrumpft die `/run`-Maske. Darum nutzt das Projekt ein `/run`-Drop-in mit
+`ConditionPathExists`. Prüfen, ob es greift: `systemctl show <unit> -p ConditionResult`
+muss `no` zeigen.
+
+**Preload lässt sich nicht über die Config-Datei abstellen.**
+`/var/preferences/webos-preload-manager-conf.json` auf `false` zu setzen **wirkt nicht** —
+der Dienst lädt trotzdem vor. `70-no-preload` stoppt deshalb den ganzen Dienst.
+
+**`luna-send` gibt im Script nichts zurück / hängt.**
+Ohne Terminal braucht es `</dev/null` und ein Timeout: `luna-send -n 1 -w 5000 … </dev/null`.
+Die Hooks machen das bereits.
+
+**Mikrofon-Taste / ThinQ-App / Google Cast funktionieren nicht mehr.**
+Gewollte Nebenwirkung von `72-cleantv-lean`. Rückgängig: betreffende Namen aus
+`UNITS`/`BINS` in `hooks/72-cleantv-lean` entfernen, neu installieren, Neustart —
+oder `72-cleantv-lean` ganz weglassen.
+
+**Eine App wird ständig automatisch geschlossen.**
+`73-autoclose` schließt Hintergrund-Apps nach ~5 Min. Setze sie auf die Keep-Liste:
+`KEEP="…"` in `hooks/73-autoclose` erweitern, neu kopieren, Daemon neu starten
+(`sh …/73-autoclose stop` dann `sh …/73-autoclose`).
+
+**Logs ansehen.**
+```sh
+ssh <host> 'cat /tmp/autoclose.log 2>/dev/null; journalctl -b 2>/dev/null | tail -40'
+```
+
+**SSH verbindet nicht.**
+Im Homebrew Channel muss **SSH Server** aktiv sein (danach TV neu starten), und dein
+Public Key muss in `/home/root/.ssh/authorized_keys` liegen. Passwort-Login ist auf vielen
+gerooteten TVs deaktiviert.
+
+**Alles zurücksetzen.**
+`./uninstall.sh <host>` entfernt alle Hooks und startet neu (löst Bind-Mounts und
+`/run`-Drop-ins). Danach ist der TV wieder im LG-Standard.
+
 ## Dank / verwandte Projekte
 
 Techniken zusammengeführt aus Recherche u. a. von
