@@ -1,8 +1,25 @@
 # lg-webos-lean-hooks
 
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
+![Platform: webOS 25](https://img.shields.io/badge/platform-LG%20webOS%2025-a01f3c.svg)
+![Shell: POSIX sh](https://img.shields.io/badge/shell-POSIX%20sh-89b4fa.svg)
+![Requires: Homebrew Channel](https://img.shields.io/badge/requires-Homebrew%20Channel-f9a825.svg)
+![Reversible](https://img.shields.io/badge/reversible-yes-a6e3a1.svg)
+![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)
+
 Boot-Hooks für gerootete LG webOS-TVs (Homebrew Channel), die RAM freimachen und
 LG-Hintergrunddienste reversibel abschalten. Keine Firmware-Änderung — alles läuft
 über `/var/lib/webosbrew/init.d/`, lässt sich pro Hook einzeln entfernen.
+
+## Screenshots
+
+Verifikation auf dem TV (erzwungener Start bleibt `inactive`, Daemons stillgelegt):
+
+![Verifikation der Hooks auf dem TV](assets/verify.svg)
+
+Freier RAM vorher/nachher:
+
+![Freier RAM vorher und nachher](assets/ram.svg)
 
 **Getestet auf:** LG OLED55B39LA, webOS 25 (10.3.x). Andere Modelle/Versionen nutzen
 die gleiche systemd-/preload-/Luna-Mechanik, sind aber nicht geprüft.
