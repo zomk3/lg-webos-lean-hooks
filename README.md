@@ -27,6 +27,21 @@ die gleiche systemd-/preload-/Luna-Mechanik, sind aber nicht geprüft.
 > Nur für **gerootete** TVs mit installiertem [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel).
 > Rooting hat eigene Risiken. Alles hier ist reversibel, aber auf eigene Gefahr.
 
+## Messwerte
+
+Gemessen auf LG OLED55B39LA (1,7 GB RAM gesamt), webOS 25, per `free -m`:
+
+| Zustand | verfügbar | frei | Swap belegt |
+|---|---|---|---|
+| Vorher (LG-Standard, Streaming-Apps vorgeladen) | ~357 MB | 43 MB | ~425 MB |
+| Nach `70`–`72` + manuellem App-Cleanup | ~617 MB | 184 MB | — |
+| Sauberer Post-Boot, alle 4 Hooks aktiv | **~518 MB** | 85 MB | **243 MB** |
+
+- Preload-Aus + Daemon-Stubs holen am meisten (sdx + iconnectivity allein ~23 MB resident,
+  dazu entfallen die vorgeladenen Netflix/Amazon/YouTube).
+- Der **Swap sinkt um ~180 MB** — weniger Flash-Swapping, flüssigeres Umschalten in Streaming-Apps.
+- Absolutwerte schwanken mit der App im Vordergrund; die Hooks halten den Grundstock dauerhaft frei.
+
 ## Was die Hooks tun
 
 | Hook | Wirkung | Technik |
