@@ -14,9 +14,14 @@ for u in $UNITS; do
 done
 systemctl daemon-reload 2>/dev/null
 for u in $UNITS; do systemctl stop $u 2>/dev/null; done
-# 3) stub + kill dynamic daemons
+# 3) stub + kill dynamic daemons. A process still named e.g. "sdx" is the real binary
+#    (the stub runs as "sleep"), so pgrep -x matching the name = kill the real one.
+kill_real() { for b in $BINS; do n=$(basename "$b"); for p in $(pgrep -x "$n" 2>/dev/null); do kill -9 "$p" 2>/dev/null; done; done; }
 for b in $BINS; do
   [ -f "$b" ] || continue
   grep -q " $b " /proc/mounts || mount --bind $STUB "$b" 2>/dev/null
-  n=$(basename "$b"); for p in $(pgrep -x "$n" 2>/dev/null); do kill -9 $p 2>/dev/null; done
 done
+kill_real
+# 4) boot race: ls-hubd can (re)start the real binary around boot before the bind mount
+#    is seen. Re-kill for ~90 s so every respawn lands on the stub. Runs in background.
+( i=0; while [ $i -lt 9 ]; do sleep 10; kill_real; i=$((i+1)); done ) >/dev/null 2>&1 &
