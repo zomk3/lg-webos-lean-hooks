@@ -7,11 +7,13 @@ host=$1
 
 ssh "$host" '
   sh /var/lib/webosbrew/init.d/73-autoclose stop 2>/dev/null || true
+  chattr -i "$(readlink -f /etc/resolv.conf 2>/dev/null || echo /var/lib/misc/resolv.conf)" 2>/dev/null || true
   rm -f /var/lib/webosbrew/init.d/70-no-preload \
         /var/lib/webosbrew/init.d/71-no-telemetry \
         /var/lib/webosbrew/init.d/72-cleantv-lean \
-        /var/lib/webosbrew/init.d/73-autoclose
-  echo "hooks removed; rebooting to clear bind-mounts and /run drop-ins"
+        /var/lib/webosbrew/init.d/73-autoclose \
+        /var/lib/webosbrew/init.d/74-dns-fix
+  echo "hooks removed; rebooting to clear bind-mounts, /run drop-ins and resolv.conf lock"
   (sleep 2; reboot) >/dev/null 2>&1 &
 ' </dev/null
 echo "done. The TV will reboot."

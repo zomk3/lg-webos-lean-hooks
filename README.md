@@ -35,12 +35,21 @@ Gemessen auf LG OLED55B39LA (1,7 GB RAM gesamt), webOS 25, per `free -m`:
 |---|---|---|---|
 | Vorher (LG-Standard, Streaming-Apps vorgeladen) | ~357 MB | 43 MB | ~425 MB |
 | Nach `70`–`72` + manuellem App-Cleanup | ~617 MB | 184 MB | — |
-| Sauberer Post-Boot, alle 4 Hooks aktiv | **~518 MB** | 85 MB | **243 MB** |
+| Sauberer Post-Boot, RAM-Hooks `70`–`73` aktiv | **~518 MB** | 85 MB | **243 MB** |
 
 - Preload-Aus + Daemon-Stubs holen am meisten (sdx + iconnectivity allein ~23 MB resident,
   dazu entfallen die vorgeladenen Netflix/Amazon/YouTube).
 - Der **Swap sinkt um ~180 MB** — weniger Flash-Swapping, flüssigeres Umschalten in Streaming-Apps.
 - Absolutwerte schwanken mit der App im Vordergrund; die Hooks halten den Grundstock dauerhaft frei.
+
+**DNS-Latenz (`74-dns-fix`):** `time_namelookup` via `curl` gegen `waipu.de`, 3 Läufe:
+
+| Zustand | DNS-Lookup |
+|---|---|
+| Vorher (`nameserver ::1` zuerst, IPv6 aus) | **~5,01 s** je Lookup |
+| Nach `74-dns-fix` | **~0,003–0,03 s** |
+
+Jeder nicht-gecachte Host-Lookup sparte so ~5 s — spürbar beim App- und Stream-Start (z. B. waipu-Umschalten), unabhängig vom RAM.
 
 ## Was die Hooks tun
 
@@ -50,6 +59,7 @@ Gemessen auf LG OLED55B39LA (1,7 GB RAM gesamt), webOS 25, per `free -m`:
 | `71-no-telemetry` | Stoppt `remotelogger`, `service-logger`, `contentminer`, `nudge`. | wie oben; `nudge` ignoriert SIGTERM → zusätzlicher SIGKILL. |
 | `72-cleantv-lean` | Legt `sdx` (Analytics), `iconnectivity` (ThinQ/IoT), `acr2` (ACR-Tracking), `adoverlay` (Werbe-Overlay) still und blockt `wowplay`/`voiceconductor`/`voiceinput` (Voice), `user-context-manager`, `ftms` (Fitness), `chromecast-provisioning` (Cast). | Dynamische Luna-Daemons: Schlaf-Stub per `mount --bind` über die Binary → ls-hubd startet nur noch `sleep`, kein Respawn. systemd-Units: Condition-Drop-in. |
 | `73-autoclose` | Schließt Apps, die >5 Min im Hintergrund hängen. Nie Vordergrund, System-/Homebrew-Apps oder die Keep-Liste. Pausiert bei Standby/Screensaver. | Minütlicher Loop über `com.webos.applicationManager`, mit `getPowerState`-Check. |
+| `74-dns-fix` | Entfernt den toten `nameserver ::1` aus `resolv.conf`. Spart ~5 s pro DNS-Lookup (App-/Stream-Start, z. B. waipu-Umschalten). | ConnMan schreibt `::1` zuerst, aber nospy hat IPv6 aus → 5 s Timeout pro Lookup vor Fallback auf `127.0.0.1`. Hook löscht die `::1`-Zeile und sperrt die Datei mit `chattr +i`. IPv6 bleibt aus, nospy-Schutz intakt. |
 
 ### Warum ein Dienst-Kill statt der Preload-Luna-API?
 
@@ -97,7 +107,7 @@ cd lg-webos-lean-hooks
 ```
 
 `<ssh-host>` ist alles, was `ssh` akzeptiert — ein `~/.ssh/config`-Alias (z. B. `tv`)
-oder `root@192.168.x.y`. Das Script kopiert die vier Hooks nach
+oder `root@192.168.x.y`. Das Script kopiert die fünf Hooks nach
 `/var/lib/webosbrew/init.d/`, macht sie ausführbar und startet sie sofort (ohne Neustart).
 Beim nächsten Boot laufen sie automatisch über `run-parts`.
 
@@ -129,6 +139,9 @@ sh /var/lib/webosbrew/init.d/73-autoclose stop
 
 # einen Hook dauerhaft entfernen
 rm /var/lib/webosbrew/init.d/72-cleantv-lean   # + Neustart löst dessen Bind-Mounts
+
+# 74-dns-fix einzeln rückgängig: erst die resolv.conf-Sperre lösen
+chattr -i /var/lib/misc/resolv.conf; rm /var/lib/webosbrew/init.d/74-dns-fix
 ```
 
 ## Deinstallation
@@ -137,7 +150,7 @@ rm /var/lib/webosbrew/init.d/72-cleantv-lean   # + Neustart löst dessen Bind-Mo
 ./uninstall.sh <ssh-host>
 ```
 
-Entfernt alle vier Hooks, stoppt den Auto-Close-Daemon und startet den TV neu
+Entfernt alle fünf Hooks, stoppt den Auto-Close-Daemon, hebt die `resolv.conf`-Sperre auf und startet den TV neu
 (Neustart löst die Bind-Mounts und `/run`-Drop-ins). Einzeln rückgängig: die jeweilige
 Datei aus `/var/lib/webosbrew/init.d/` löschen und neu starten.
 
@@ -155,7 +168,7 @@ heißen — **ohne `.sh`**. Prüfen, was beim Boot laufen würde:
 ```sh
 ssh <host> 'run-parts --list /var/lib/webosbrew/init.d 2>/dev/null; ls -l /var/lib/webosbrew/init.d/7*'
 ```
-Die vier `7x`-Dateien müssen gelistet und ausführbar (`chmod 755`) sein.
+Die fünf `7x`-Dateien müssen gelistet und ausführbar (`chmod 755`) sein.
 
 **`sdx`/`iconnectivity` laufen kurz nach dem Boot doch.**
 Boot-Timing: `ls-hubd` startet sie, bevor der Stub-Bind-Mount greift. `72-cleantv-lean`
@@ -185,6 +198,16 @@ oder `72-cleantv-lean` ganz weglassen.
 `73-autoclose` schließt Hintergrund-Apps nach ~5 Min. Setze sie auf die Keep-Liste:
 `KEEP="…"` in `hooks/73-autoclose` erweitern, neu kopieren, Daemon neu starten
 (`sh …/73-autoclose stop` dann `sh …/73-autoclose`).
+
+**App-/Stream-Start dauert ~5 s länger als nötig.**
+DNS-Timeout auf dem toten `nameserver ::1`. Prüfen:
+```sh
+ssh <host> 'curl -s -o /dev/null -w "lookup=%{time_namelookup}s\n" https://waipu.de/; cat /etc/resolv.conf'
+```
+~5 s statt ~0 s heißt `74-dns-fix` greift nicht. Einmal `sh /var/lib/webosbrew/init.d/74-dns-fix`
+ausführen; danach darf `resolv.conf` nur noch `nameserver 127.0.0.1` enthalten und
+`lsattr /var/lib/misc/resolv.conf` muss `i` (immutable) zeigen. Setzt voraus, dass IPv6
+aus ist (nospy) und ConnMan einen lokalen DNS-Proxy auf `127.0.0.1` fährt — sonst den Hook weglassen.
 
 **Logs ansehen.**
 ```sh

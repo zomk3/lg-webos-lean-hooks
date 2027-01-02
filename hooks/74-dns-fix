@@ -1,0 +1,28 @@
+#!/bin/sh
+# 74-dns-fix - entfernt den toten IPv6-localhost-Resolver aus resolv.conf.
+#
+# nospy schaltet IPv6 ab (dns.disable_ipv6), also ist ::1 nicht erreichbar.
+# ConnMan schreibt aber weiterhin "nameserver ::1" als erste Zeile in die
+# resolv.conf. Jeder nicht-gecachte DNS-Lookup laeuft deshalb erst ~5 s in
+# den ::1-Timeout, bevor er auf 127.0.0.1 zurueckfaellt. Das bremst das
+# Laden/Umschalten von Apps und Streams (z. B. waipu) um 5 s pro neuem Host.
+#
+# Fix: die ::1-Zeile loeschen, 127.0.0.1 (ConnMans lokaler DNS-Proxy)
+# behalten und die Datei mit chattr +i sperren, damit ConnMan ::1 beim
+# naechsten Reconnect nicht wieder hinzufuegt. Unkritisch, solange der
+# einzige Resolver der lokale Proxy auf 127.0.0.1 ist.
+#
+# IPv6 bleibt aus, nospy-Schutz bleibt voll intakt.
+# Rueckgaengig: chattr -i /var/lib/misc/resolv.conf  (macht uninstall.sh).
+
+RESOLV="$(readlink -f /etc/resolv.conf 2>/dev/null || true)"
+[ -n "$RESOLV" ] || RESOLV=/var/lib/misc/resolv.conf
+[ -e "$RESOLV" ] || exit 0
+
+chattr -i "$RESOLV" 2>/dev/null || true
+sed -i '/^[[:space:]]*nameserver[[:space:]]\{1,\}::1[[:space:]]*$/d' "$RESOLV"
+grep -q '^[[:space:]]*nameserver' "$RESOLV" || echo 'nameserver 127.0.0.1' >> "$RESOLV"
+chattr +i "$RESOLV" 2>/dev/null || true
+
+echo "[74-dns-fix] resolv.conf gepinnt auf:"
+cat "$RESOLV"
